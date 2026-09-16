@@ -19,8 +19,8 @@ Built with **Playwright** + **TypeScript**.
 ### 1. Install
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/mero-share-apply.git
-cd mero-share-apply
+git clone https://github.com/bijaykarki4742/MeroShare-Apply.git
+cd MeroShare-Apply
 npm install
 npx playwright install chromium
 ```
@@ -84,8 +84,8 @@ That's it! You'll receive a push notification after each run with a summary of w
 2. Set trigger (e.g. daily at 10:00 AM)
 3. Action: **Start a program**
    - Program: `node`
-   - Arguments: `D:\mero-share-apply\dist\main.js`
-   - Start in: `D:\mero-share-apply`
+   - Arguments: `D:\MeroShare-Apply\dist\main.js`
+   - Start in: `D:\MeroShare-Apply`
 
 ### Linux / macOS
 
@@ -94,7 +94,7 @@ That's it! You'll receive a push notification after each run with a summary of w
 crontab -e
 
 # Run daily at 10:00 AM Nepal time
-0 10 * * * cd /path/to/mero-share-apply && node dist/main.js >> meroshare.log 2>&1
+0 10 * * * cd /path/to/MeroShare-Apply && node dist/main.js >> meroshare.log 2>&1
 ```
 
 ## Multiple Accounts

@@ -172,21 +172,29 @@ async function applyFormForAccount(page: Page, account: AccountConfig) {
   // Click Apply
   await page.getByRole('button', { name: 'Apply' }).click();
 
-  // Wait for confirmation notification
+  // Wait for confirmation or error notification
+  const successToast = page
+    .locator('.toast-success')
+    .or(page.getByText('Share has been applied successfully'))
+    .first();
+  const errorToast = page.locator('.toast-error').first();
+
   try {
-    const successToast = page.locator('.toast-success, text="Share has been applied successfully"');
-    await successToast.waitFor({ state: 'visible', timeout: 15000 });
-    log(`✅ IPO applied successfully!`);
-  } catch (err) {
-    const errorToast = page.locator('.toast-error');
-    if (await errorToast.isVisible()) {
-      const errorText = await errorToast.textContent();
-      const cleanError = errorText ? errorText.replace(/\s+/g, ' ').trim() : 'Unknown error';
-      throw new Error(`Application failed: ${cleanError}`);
-    } else {
-      throw new Error(`Timeout waiting for application confirmation.`);
+    await successToast.or(errorToast).first().waitFor({ state: 'visible', timeout: 15000 });
+  } catch (err: any) {
+    if (err?.name === 'TimeoutError') {
+      throw new Error('Timeout waiting for application confirmation.');
     }
+    throw new Error(`Error waiting for application confirmation: ${err?.message || String(err)}`);
   }
+
+  if (await errorToast.isVisible()) {
+    const errorText = await errorToast.textContent();
+    const cleanError = errorText ? errorText.replace(/\s+/g, ' ').trim() : 'Unknown error';
+    throw new Error(`Application failed: ${cleanError}`);
+  }
+
+  log(`✅ IPO applied successfully!`);
 }
 
 // IPO Applying Flow
@@ -251,39 +259,60 @@ async function applyIpoForAccount(browser: Browser, account: AccountConfig): Pro
       log(`No company listings appeared on ASBA page for DP ${account.dp}. Page may have no open IPOs.`);
     }
 
+    const attemptedCards = new Set<string>();
+
     while (true) {
       // Find a card of type "Ordinary Shares" that has an "Apply" button (not "Edit")
-      const applyButton = page.locator('.company-list')
+      const candidateButtons = page.locator('.company-list')
         .filter({ hasText: /Ordinary Shares/i })
         .locator('.btn-issue')
-        .filter({ hasText: /Apply/i })
-        .first();
+        .filter({ hasText: /Apply/i });
 
-      const exists = await applyButton.isVisible().catch(() => false);
-      if (!exists) {
-        log(`No more unapplied Ordinary Shares IPOs for account ${account.username}.`);
+      const count = await candidateButtons.count();
+      let targetButton = null;
+      let companyName = 'Unknown Company';
+
+      for (let i = 0; i < count; i++) {
+        const button = candidateButtons.nth(i);
+        const visible = await button.isVisible().catch(() => false);
+        if (!visible) continue;
+
+        const targetCard = button.locator('xpath=ancestor::*[contains(@class,"company-list")]');
+        let cardKey = `index-${i}`;
+        let candidateName = 'Unknown Company';
+
+        try {
+          const textContent = await targetCard.textContent();
+          if (textContent) {
+            const lines = textContent.split('\n').map(l => l.trim()).filter(Boolean);
+            if (lines.length > 0) {
+              candidateName = lines[0];
+              cardKey = lines.join(' | ');
+            }
+          }
+        } catch (e) {
+          // Fallback to index key
+        }
+
+        if (attemptedCards.has(cardKey)) {
+          continue;
+        }
+
+        attemptedCards.add(cardKey);
+        targetButton = button;
+        companyName = candidateName;
         break;
       }
 
-      // Extract company name from the parent card for logging
-      const targetCard = applyButton.locator('xpath=ancestor::*[contains(@class,"company-list")]');
-      let companyName = 'Unknown Company';
-      try {
-        const textContent = await targetCard.textContent();
-        if (textContent) {
-          const lines = textContent.split('\n').map(l => l.trim()).filter(Boolean);
-          if (lines.length > 0) {
-            companyName = lines[0];
-          }
-        }
-      } catch (e) {
-        // Fallback
+      if (!targetButton) {
+        log(`No more unapplied Ordinary Shares IPOs for account ${account.username}.`);
+        break;
       }
 
       log(`Applying for IPO: "${companyName}"...`);
 
       // Click the Apply button
-      await applyButton.click();
+      await targetButton.click();
       await page.waitForLoadState('networkidle');
 
       // Fill and submit the form
